@@ -17,67 +17,99 @@ public class QuizManager : MonoBehaviour
     public Text[] answerC;
     public Text[] answerD;
 
-    public Button[] buttonA; // 4 buttons for option A
-    public Button[] buttonB; // 4 buttons for option B
-    public Button[] buttonC; // 4 buttons for option C
-    public Button[] buttonD; // 4 buttons for option D
+    public Text mainScreenOptionA;
+    public Text mainScreenOptionB;
+    public Text mainScreenOptionC;
+    public Text mainScreenOptionD;
 
-    public Text[] playerScoresText; // optional Text objects to display player scores
+    public AudioSource countdownTick;
 
-    private bool questionActive = true; // true while waiting for a buzzer press
-    private int activePlayer = -1;      // the player who buzzed
+    public Button[] buttonA;
+    public Button[] buttonB;
+    public Button[] buttonC;
+    public Button[] buttonD;
 
-    private int[] playerScores = new int[4]; // 4 players
+    private float answerTimeLimit = 10f;
+    private float timer;
+    private bool timerRunning = false;
+
+    public Text[] playerScoresText;
+
+    private bool questionActive = true;
+    private int activePlayer = -1;
+
+    private int[] playerScores = new int[4];
+
+    public Text winnerText;
+
+    public CameraManager camManager;
 
     void Start()
     {
         DisplayQuestion();
         UpdateScoresUI();
 
-        // Add click listeners to all buttons
-        for (int i = 0; i < 4; i++) // 4 podiums
+        for (int i = 0; i < 4; i++)
         {
-            int index = i; // local copy for closure
+            int index = i;
+            HideAllButtons();
             buttonA[i].onClick.AddListener(() => OnButtonClicked(index, 0));
             buttonB[i].onClick.AddListener(() => OnButtonClicked(index, 1));
             buttonC[i].onClick.AddListener(() => OnButtonClicked(index, 2));
             buttonD[i].onClick.AddListener(() => OnButtonClicked(index, 3));
         }
 
-        // Disable all buttons at start
-        EnableAllButtons(false);
     }
 
     void Update()
     {
-        // Buzzer input only active if no player has buzzed yet
+        // BUZZER INPUT
         if (questionActive)
         {
-            if (Input.GetKeyDown(KeyCode.Q)) { PlayerBuzzed(0); }
-            if (Input.GetKeyDown(KeyCode.P)) { PlayerBuzzed(1); }
-            if (Input.GetKeyDown(KeyCode.Z)) { PlayerBuzzed(2); }
-            if (Input.GetKeyDown(KeyCode.M)) { PlayerBuzzed(3); }
+            if (Input.GetKeyDown(KeyCode.T)) PlayerBuzzed(0);
+            if (Input.GetKeyDown(KeyCode.P)) PlayerBuzzed(1);
+            if (Input.GetKeyDown(KeyCode.Z)) PlayerBuzzed(2);
+            if (Input.GetKeyDown(KeyCode.M)) PlayerBuzzed(3);
         }
 
-        // Answer input only active for the player who buzzed
-        if (activePlayer != -1)
+        // TIMER + ANSWER INPUT
+        if (activePlayer != -1 && timerRunning)
         {
-            if (Input.GetKeyDown(KeyCode.Alpha1)) SelectAnswer(0); // A
-            if (Input.GetKeyDown(KeyCode.Alpha2)) SelectAnswer(1); // B
-            if (Input.GetKeyDown(KeyCode.Alpha3)) SelectAnswer(2); // C
-            if (Input.GetKeyDown(KeyCode.Alpha4)) SelectAnswer(3); // D
+            // TIMER COUNTS DOWN
+            timer -= Time.deltaTime;
+
+            if (Input.GetKeyDown(KeyCode.Alpha1)) SelectAnswer(0);
+            if (Input.GetKeyDown(KeyCode.Alpha2)) SelectAnswer(1);
+            if (Input.GetKeyDown(KeyCode.Alpha3)) SelectAnswer(2);
+            if (Input.GetKeyDown(KeyCode.Alpha4)) SelectAnswer(3);
+
+            if (timer <= 0f)
+            {
+                timerRunning = false;
+
+                if (countdownTick.isPlaying)
+                    countdownTick.Stop();
+
+                Debug.Log("Player " + (activePlayer + 1) + " ran out of time!");
+                MissedAnswer();
+            }
         }
     }
 
     void DisplayQuestion()
     {
+
+        ShowQuestionUI(true);
+        HideAllButtons();
         QuestionData q = questions[currentQuestion];
-
-        // Main screen
-        mainQuestionText.text = q.question;
         levelText.text = "Level: " + q.level;
+        mainQuestionText.text = q.question;
 
-        // Podium screens
+        mainScreenOptionA.text = "A. " + q.optionA;
+        mainScreenOptionB.text = "B. " + q.optionB;
+        mainScreenOptionC.text = "C. " + q.optionC;
+        mainScreenOptionD.text = "D. " + q.optionD;
+
         for (int i = 0; i < podiumQuestions.Length; i++)
         {
             podiumQuestions[i].text = q.question;
@@ -87,26 +119,54 @@ public class QuizManager : MonoBehaviour
             answerD[i].text = "D. " + q.optionD;
         }
 
-        questionActive = true; // enable buzzer
-        activePlayer = -1;     // reset active player
+        questionActive = true;
+        activePlayer = -1;
 
-        EnableAllButtons(false); // disable all buttons until a player buzzes
     }
 
-    void PlayerBuzzed(int playerIndex)
+   void PlayerBuzzed(int playerIndex)
+{
+    questionActive = false;
+    activePlayer = playerIndex;
+
+    Debug.Log("Player " + (playerIndex + 1) + " buzzed!");
+
+    // Camera
+    SwitchCamera(playerIndex);
+
+    // HIDE QUESTION HERE
+    ShowQuestionUI(false);
+
+    EnableAllButtons(false);
+    ShowButtonsForPlayer(playerIndex);
+
+    buttonA[playerIndex].interactable = true;
+    buttonB[playerIndex].interactable = true;
+    buttonC[playerIndex].interactable = true;
+    buttonD[playerIndex].interactable = true;
+
+    timer = answerTimeLimit;
+    timerRunning = true;
+
+    if (countdownTick != null)
     {
-        questionActive = false; // stop others from buzzing
-        activePlayer = playerIndex;
-
-        Debug.Log("Player " + (playerIndex + 1) + " buzzed! Waiting for answer...");
-
-        // Enable buttons only for active player
-        EnableAllButtons(false);
-        buttonA[playerIndex].interactable = true;
-        buttonB[playerIndex].interactable = true;
-        buttonC[playerIndex].interactable = true;
-        buttonD[playerIndex].interactable = true;
+        countdownTick.Stop();
+        countdownTick.Play();
     }
+}
+
+    void ShowButtonsForPlayer(int playerIndex)
+    {
+    for (int i = 0; i < 4; i++)
+    {
+        bool show = (playerIndex != -1 && i == playerIndex);
+
+        buttonA[i].gameObject.SetActive(show);
+        buttonB[i].gameObject.SetActive(show);
+        buttonC[i].gameObject.SetActive(show);
+        buttonD[i].gameObject.SetActive(show);
+    }
+}
 
     void OnButtonClicked(int playerIndex, int optionIndex)
     {
@@ -118,6 +178,12 @@ public class QuizManager : MonoBehaviour
 
     void SelectAnswer(int optionIndex)
     {
+        // STOP TIMER + SOUND IMMEDIATELY
+        timerRunning = false;
+
+        if (countdownTick.isPlaying)
+            countdownTick.Stop();
+
         QuestionData q = questions[currentQuestion];
         string answerText = "";
 
@@ -129,7 +195,6 @@ public class QuizManager : MonoBehaviour
             case 3: answerText = q.optionD; break;
         }
 
-        // Highlight the chosen answer on the player's podium
         switch (optionIndex)
         {
             case 0: answerA[activePlayer].text = "A. " + answerText + " <- Selected"; break;
@@ -138,8 +203,7 @@ public class QuizManager : MonoBehaviour
             case 3: answerD[activePlayer].text = "D. " + answerText + " <- Selected"; break;
         }
 
-        // Check if correct
-        if (optionIndex == q.correctAnswer)
+        if (optionIndex + 1 == q.correctAnswer)
         {
             Debug.Log("Player " + (activePlayer + 1) + " is CORRECT!");
             playerScores[activePlayer] += 1;
@@ -152,32 +216,56 @@ public class QuizManager : MonoBehaviour
         }
 
         UpdateScoresUI();
-
-        // Show feedback without hiding options
         ShowAnswer(optionIndex);
 
-        // Disable buttons after selection
-        EnableAllButtons(false);
+        ShowQuestionUI(true);
 
-        // Reset for next question after a delay
+        HideAllButtons();
+
+        StartCoroutine(ReturnToMainCam(2f));
+
         StartCoroutine(WaitAndNextQuestion(2f));
         activePlayer = -1;
+
+       // camManager.ShowMainCamera();//
     }
 
-    //void ShowAnswer(int selectedOption)
-    //{
-    //    QuestionData q = questions[currentQuestion];
+    void ShowAnswer(int selectedOption)
+    {
+        QuestionData q = questions[currentQuestion];
 
-    //    // Just highlight the correct option on the main screen
-    //    // Main screen stays as question + options
-    //    string correctAnswerText = q.correctAnswer == 0 ? q.optionA :
-    //                               q.correctAnswer == 1 ? q.optionB :
-    //                               q.correctAnswer == 2 ? q.optionC :
-    //                               q.optionD;
+        string correctAnswerText =
+            q.correctAnswer == 1 ? q.optionA :
+            q.correctAnswer == 2 ? q.optionB :
+            q.correctAnswer == 3 ? q.optionC :
+            q.optionD;
 
-    //    // Optional: add small feedback line below question
-    //    mainQuestionText.text = q.question + "\n(Correct Answer: " + correctAnswerText + ")";
-    //}
+        mainQuestionText.text = q.question + "\n(Correct Answer: " + correctAnswerText + ")";
+
+        timerRunning = false;
+
+        if (countdownTick.isPlaying)
+            countdownTick.Stop();
+    }
+
+    void MissedAnswer()
+    {
+        podiumQuestions[activePlayer].text += "  ❌ (Time's up!)";
+
+        ShowAnswer(-1);
+
+        ShowQuestionUI(true);
+
+        HideAllButtons();
+
+        StartCoroutine(ReturnToMainCam(2f));
+
+        activePlayer = -1;
+
+        StartCoroutine(WaitAndNextQuestion(2f));
+
+        //.ShowMainCamera();
+    }
 
     void EnableAllButtons(bool enable)
     {
@@ -194,7 +282,7 @@ public class QuizManager : MonoBehaviour
     {
         for (int i = 0; i < playerScores.Length; i++)
         {
-            if (playerScoresText != null && i < playerScoresText.Length && playerScoresText[i] != null)
+            if (playerScoresText != null && i < playerScoresText.Length)
             {
                 playerScoresText[i].text = "Player " + (i + 1) + ": " + playerScores[i];
             }
@@ -224,43 +312,82 @@ public class QuizManager : MonoBehaviour
 
     void ShowFinalScores()
     {
+        int highestScore = -1;
+        List<int> winners = new List<int>();
+
         for (int i = 0; i < playerScores.Length; i++)
         {
-            Debug.Log("Player " + (i + 1) + " final score: " + playerScores[i]);
+            if (playerScores[i] > highestScore)
+            {
+                highestScore = playerScores[i];
+                winners.Clear();
+                winners.Add(i + 1);
+            }
+            else if (playerScores[i] == highestScore)
+            {
+                winners.Add(i + 1);
+            }
         }
-    }
 
-    void ShowAnswer(int selectedOption)
-    {
-        QuestionData q = questions[currentQuestion];
+        string winnerMessage;
 
-        // Get the correct answer text
-        string correctAnswerText = q.correctAnswer == 0 ? q.optionA :
-                                   q.correctAnswer == 1 ? q.optionB :
-                                   q.correctAnswer == 2 ? q.optionC :
-                                   q.optionD;
-
-        // Main screen shows question + correct answer feedback
-        mainQuestionText.text = q.question + "\n(Correct Answer: " + correctAnswerText + ")";
-
-        // Optionally, you can mark the player's selected option with "<- Selected"
-        // without hiding anything else
-        switch (selectedOption)
+        if (winners.Count == 1)
         {
-            case 0:
-                answerA[activePlayer].text = "A. " + q.optionA + " <- Selected";
-                break;
-            case 1:
-                answerB[activePlayer].text = "B. " + q.optionB + " <- Selected";
-                break;
-            case 2:
-                answerC[activePlayer].text = "C. " + q.optionC + " <- Selected";
-                break;
-            case 3:
-                answerD[activePlayer].text = "D. " + q.optionD + " <- Selected";
-                break;
+            winnerMessage = "Winner: Player " + winners[0] + " with score " + highestScore + "!";
+        }
+        else
+        {
+            string tiePlayers = string.Join(", ", winners);
+            winnerMessage = "It's a tie between players: " + tiePlayers + " with score " + highestScore + "!";
         }
 
-        // Do NOT hide any buttons or texts here — leave everything visible
+        if (winnerText != null)
+            winnerText.text = winnerMessage;
+
+        Debug.Log(winnerMessage);
     }
+
+    void HideAllButtons()
+     {
+    ShowButtonsForPlayer(-1);
+    EnableAllButtons(false);
+    }
+
+    void SwitchCamera(int playerIndex)
+    {
+    switch (playerIndex)
+    {
+        case 0:
+            camManager.ShowPlayer1();
+            break;
+        case 1:
+            camManager.ShowPlayer2();
+            break;
+        case 2:
+            camManager.ShowPlayer3();
+            break;
+        case 3:
+            camManager.ShowPlayer4();
+            break;
+    }
+  }
+
+  IEnumerator ReturnToMainCam(float delay)
+   {
+    yield return new WaitForSeconds(delay);
+    camManager.ShowMainCamera();
+   }
+
+   void ShowQuestionUI(bool show)
+   {
+    mainQuestionText.gameObject.SetActive(show);
+    levelText.gameObject.SetActive(show);
+
+    mainScreenOptionA.gameObject.SetActive(show);
+    mainScreenOptionB.gameObject.SetActive(show);
+    mainScreenOptionC.gameObject.SetActive(show);
+    mainScreenOptionD.gameObject.SetActive(show);
+   }
+
+
 }

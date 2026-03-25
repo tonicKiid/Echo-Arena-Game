@@ -1,23 +1,53 @@
-using System.Collections;
-using System.Collections.Generic;
 using UnityEngine;
 
-public class Script : MonoBehaviour
+public class PlayerMovement : MonoBehaviour
 {
-    // Start is called before the first frame update
+    [Header("Movement")]
+    public float speed = 3f;
+    public float turnSpeed = 100f;
+
+    [Header("Controls")]
+    public KeyCode forwardKey;
+    public KeyCode backwardKey;
+    public KeyCode leftKey;
+    public KeyCode rightKey;
+
+    [Header("Animation")]
+    public Animator animator;
+
+    private int walkingHash;
+
     void Start()
     {
-        
-    }
+        if (animator == null)
+            animator = GetComponent<Animator>();
 
-    public float speed = 5f;
+        walkingHash = Animator.StringToHash("walking");
+    }
 
     void Update()
     {
-        float moveX = Input.GetAxis("Horizontal");
-        float moveZ = Input.GetAxis("Vertical");
+        // --- INPUT ---
+        bool forward = Input.GetKey(forwardKey);
+        bool backward = Input.GetKey(backwardKey);
+        bool left = Input.GetKey(leftKey);
+        bool right = Input.GetKey(rightKey);
 
-        Vector3 move = new Vector3(moveX, 0, moveZ);
-        transform.Translate(move * speed * Time.deltaTime);
+        // --- ANIMATION ---
+        bool isWalking = forward || backward;
+        animator.SetBool(walkingHash, isWalking);
+
+        // --- MOVEMENT ---
+        if (forward)
+            transform.position += transform.forward * speed * Time.deltaTime;
+
+        if (backward)
+            transform.position -= transform.forward * speed * Time.deltaTime;
+
+        if (left)
+            transform.Rotate(0, -turnSpeed * Time.deltaTime, 0);
+
+        if (right)
+            transform.Rotate(0, turnSpeed * Time.deltaTime, 0);
     }
 }
